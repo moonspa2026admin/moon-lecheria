@@ -699,9 +699,11 @@ window.renderCierreDiario = async function() {
   }
 
   let totalBrutoCobradoEur = 0;
+  let totalPorCobrarDiaEur = 0;
   let totalOlivettaDiaUsd = 0;
   let totalComisionesYPropinasPagar = 0;
 
+  // Renderizar tabla: servicios del día + cobros de cuentas anteriores
   tbody.innerHTML = filasCierre.map((v, index) => {
     const propina = parseFloat(v.propina_eur) || 0;
     const servicioNombre = v.servicios ? v.servicios.nombre : '-';
@@ -710,11 +712,15 @@ window.renderCierreDiario = async function() {
     const montoBs = parseFloat(v.monto_ves) || 0;
     const olivettaUsd = parseFloat(v.monto_olivetta_usd) || 0;
     const esPagado = v.estado_pago === 'Pagado';
-    const esDeudaAnterior = new Date(v.fecha) < new Date(inicioDia);
 
-    // Solo suma a lo recaudado si ya fue pagado
+    // Comparación exacta por fecha YYYY-MM-DD para evitar falsos positivos por zona horaria
+    const fechaServicioDia = String(v.fecha || '').split('T')[0];
+    const esDeudaAnterior = fechaServicioDia !== '' && fechaServicioDia < fechaIsoStr;
+
     if (esPagado) {
       totalBrutoCobradoEur += montoEur;
+    } else {
+      totalPorCobrarDiaEur += montoEur;
     }
     totalOlivettaDiaUsd += olivettaUsd;
 
@@ -787,7 +793,11 @@ window.renderCierreDiario = async function() {
   if (elTotalOlivetta) elTotalOlivetta.textContent = `$${totalOlivettaDiaUsd.toFixed(2)} USD`;
   if (elTotalRecaudado) elTotalRecaudado.textContent = `${totalNetoMoonEur.toFixed(2)} €`;
   if (elCierreCaja) elCierreCaja.textContent = `${saldoNetoCaja.toFixed(2)} €`;
-};
+
+  const elPendienteDia = document.getElementById('cierrePendienteCobrarDia');
+  if (elPendienteDia) {
+    elPendienteDia.textContent = `${totalPorCobrarDiaEur.toFixed(2)} €`;
+  }
 
 // 8. CIERRE SEMANAL
 window.renderCierreSemanal = async function() {
