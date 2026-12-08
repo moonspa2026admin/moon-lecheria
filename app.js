@@ -797,7 +797,7 @@ window.renderCierreDiario = async function() {
   const elPendienteDia = document.getElementById('cierrePendienteCobrarDia');
   if (elPendienteDia) {
     elPendienteDia.textContent = `${totalPorCobrarDiaEur.toFixed(2)} €`;
-  }
+  };
 
 // 8. CIERRE SEMANAL
 window.renderCierreSemanal = async function() {
