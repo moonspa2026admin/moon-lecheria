@@ -27,6 +27,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (document.getElementById('filtroFechaDiario')) document.getElementById('filtroFechaDiario').value = hoyIsoStr;
   if (document.getElementById('filtroFechaSemanal')) document.getElementById('filtroFechaSemanal').value = hoyIsoStr;
   if (document.getElementById('filtroMesMensual')) document.getElementById('filtroMesMensual').value = mesIsoStr;
+  if (document.getElementById('filtroMesDebeHaber')) document.getElementById('filtroMesDebeHaber').value = mesIsoStr;
 
   await cargarTasaBcvEnLinea();
   await cargarSelects();
@@ -924,7 +925,8 @@ window.renderCierreSemanal = async function() {
     'Pago Móvil': { eur: 0, bs: 0 },
     'Punto de Venta (PDV)': { eur: 0, bs: 0 },
     'Transferencia': { eur: 0, bs: 0 },
-    'Divisa': { eur: 0, bs: 0 },
+    'Divisas (€)': { eur: 0, bs: 0 },
+    'Divisas ($)': { eur: 0, bs: 0 },
     'Zelle': { eur: 0, bs: 0 },
     'Binance': { eur: 0, bs: 0 },
     'Otros': { eur: 0, bs: 0 }
@@ -945,8 +947,10 @@ window.renderCierreSemanal = async function() {
     } else if (metodoRaw.includes('transf')) {
       distribucionPagos['Transferencia'].eur += montoEur;
       distribucionPagos['Transferencia'].bs += montoBs;
-    } else if (metodoRaw.includes('divisa') || metodoRaw.includes('cash') || metodoRaw.includes('Divisas')) {
-      distribucionPagos['Divisa'].eur += montoEur;
+    } else if (metodoRaw.includes('divisas (€)') || metodoRaw.includes('divisa (€)') || metodoRaw.includes('divisa eur') || metodoRaw.includes('euro')) {
+      distribucionPagos['Divisas (€)'].eur += montoEur;
+    } else if (metodoRaw.includes('divisas ($)') || metodoRaw.includes('divisa ($)') || metodoRaw.includes('divisa usd') || metodoRaw.includes('cash') || metodoRaw.includes('divisa')) {
+      distribucionPagos['Divisas ($)'].eur += montoEur;
     } else if (metodoRaw.includes('zelle')) {
       distribucionPagos['Zelle'].eur += montoEur;
     } else if (metodoRaw.includes('binance')) {
@@ -1181,6 +1185,7 @@ window.openModal = function(modalId) {
     if (modalId === 'modalDiario') window.renderCierreDiario();
     if (modalId === 'modalSemanal') window.renderCierreSemanal();
     if (modalId === 'modalMensual') window.renderCierreMensual();
+    if (modalId === 'modalDebeHaber') window.renderDebeHaberMensual();
   }
 };
 
@@ -1415,7 +1420,7 @@ window.eliminarEspecialista = async function(idEspecialista) {
 const todosLosModales = [
   'modalDiario', 'modalSemanal', 'modalMensual', 'modalVenta', 'modalGasto',
   'modalAdminOpciones', 'modalServicio', 'modalEspecialista', 'modalDetalleEspecialista',
-  'modalCuentasPendientes', 'modalLiquidarPago'
+  'modalCuentasPendientes', 'modalLiquidarPago', 'modalOlivetta', 'modalDebeHaber'
 ];
 
 window.addEventListener('keydown', (e) => {
@@ -1596,4 +1601,83 @@ window.registrarAbonoOlivetta = async function(e) {
     window.cargarResumenOlivetta();
     if (typeof renderCierreSemanal === 'function') renderCierreSemanal();
   }
+};
+window.renderDebeHaberMensual = async function() {
+  const tbody = document.getElementById('tablaDebeHaberBody');
+  const inputMes = document.getElementById('filtroMesDebeHaber');
+  if (!tbody) return;
+
+  const ahora = new Date();
+  const mesValor = inputMes?.value || `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}`;
+  if (inputMes && !inputMes.value) inputMes.value = mesValor;
+
+  const [yearStr, monthStr] = mesValor.split('-');
+  const year = parseInt(yearStr, 10);
+  const monthIndex = parseInt(monthStr, 10) - 1;
+
+  const inicioMes = new Date(year, monthIndex, 1, 0, 0, 0, 0).toISOString();
+  const finMes = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999).toISOString();
+
+  tbody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-slate-400">Calculando totales del mes...</td></tr>`;
+
+  const { data, error } = await supabase
+    .from('ventas_diarias')
+    .select('metodo_pago, monto_eur, monto_ves, estado_pago, fecha, fecha_pago')
+    .eq('estado_pago', 'Pagado')
+    .gte('fecha', inicioMes)
+    .lte('fecha', finMes);
+
+  if (error) {
+    tbody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-rose-500">Error al cargar datos: ${error.message}</td></tr>`;
+    return;
+  }
+
+  const totales = {
+    transferenciaBs: 0,
+    pdvBs: 0,
+    pagoMovilBs: 0,
+    zelleEur: 0,
+    divisasEur: 0,
+    binanceEur: 0
+  };
+
+  (data || []).forEach(v => {
+    const metodoRaw = (v.metodo_pago || '').toLowerCase();
+    const montoEur = parseFloat(v.monto_eur) || 0;
+    const montoBs = parseFloat(v.monto_ves) || 0;
+
+    if (metodoRaw.includes('transf')) {
+      totales.transferenciaBs += montoBs;
+    } else if (metodoRaw.includes('punto') || metodoRaw.includes('pdv')) {
+      totales.pdvBs += montoBs;
+    } else if (metodoRaw.includes('pago móvil') || metodoRaw.includes('pago movil') || metodoRaw.includes('pm')) {
+      totales.pagoMovilBs += montoBs;
+    } else if (metodoRaw.includes('zelle')) {
+      totales.zelleEur += montoEur;
+    } else if (metodoRaw.includes('binance')) {
+      totales.binanceEur += montoEur;
+    } else if (metodoRaw.includes('divisa') || metodoRaw.includes('cash') || metodoRaw.includes('efectivo')) {
+      totales.divisasEur += montoEur;
+    }
+  });
+
+  const formatBs = (val) => `${val.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs`;
+  const formatEur = (val) => `€${val.toFixed(2)}`;
+
+  const filas = [
+    { nombre: 'Transferencia', bs: formatBs(totales.transferenciaBs), ref: '—', esBs: true },
+    { nombre: 'Punto de Venta', bs: formatBs(totales.pdvBs), ref: '—', esBs: true },
+    { nombre: 'Pago Móvil', bs: formatBs(totales.pagoMovilBs), ref: '—', esBs: true },
+    { nombre: 'Zelle', ref: formatEur(totales.zelleEur), bs: '—', esBs: false },
+    { nombre: 'Divisas', ref: formatEur(totales.divisasEur), bs: '—', esBs: false },
+    { nombre: 'Binance', ref: formatEur(totales.binanceEur), bs: '—', esBs: false }
+  ];
+
+  tbody.innerHTML = filas.map(f => `
+    <tr class="hover:bg-slate-50 transition">
+      <td class="p-3 font-bold text-slate-800">${f.nombre}</td>
+      <td class="p-3 text-right font-extrabold ${f.esBs ? 'text-blue-700' : 'text-slate-400'}">${f.bs}</td>
+      <td class="p-3 text-right font-extrabold ${!f.esBs ? 'text-emerald-700' : 'text-slate-400'}">${f.ref}</td>
+    </tr>
+  `).join('');
 };
