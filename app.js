@@ -20,7 +20,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const fechaLabel = document.getElementById('fechaActualLabel');
   if (fechaLabel) fechaLabel.textContent = hoyStr;
 
-  // Precargar las fechas de los tres cierres a la fecha de hoy por defecto
+  // Precargar las fechas de los cierres y filtros a la fecha de hoy por defecto
   const hoyIsoStr = new Date().toISOString().split('T')[0];
   const mesIsoStr = hoyIsoStr.substring(0, 7);
 
@@ -276,9 +276,9 @@ async function registrarVenta(e) {
   const estadoPago = document.getElementById('estadoPago').value;
 
   const desgloseMetodos = [];
-  if (cash > 0) desgloseMetodos.push(`Cash (€${cash})`);
+  if (cash > 0) desgloseMetodos.push(`Divisas (€${cash})`);
   if (pm > 0) desgloseMetodos.push(`Pago Móvil (€${pm})`);
-  if (pdv > 0) desgloseMetodos.push(`PDV (€${pdv})`);
+  if (pdv > 0) desgloseMetodos.push(`Punto de Venta (€${pdv})`);
   if (zelle > 0) desgloseMetodos.push(`Zelle (€${zelle})`);
   if (binance > 0) desgloseMetodos.push(`Binance (€${binance})`);
 
@@ -608,7 +608,7 @@ window.verDetalleEspecialista = function(nombreEspecialista) {
       <tr class="hover:bg-slate-50 transition border-b border-slate-100 text-xs">
         <td class="p-3 font-semibold text-slate-800 capitalize">${s.nombre_clienta || 'S/N'}</td>
         <td class="p-3 font-medium">${s.servicios ? s.servicios.nombre : 'Servicio'} <span class="text-[10px] text-amber-600 block">(${pct}%)</span></td>
-        <td class="p-3">${s.estado_pago === 'Pagado' ? (s.metodo_pago || 'Cash') : 'Sin entrada'} <span class="text-[10px] text-slate-400 block">${s.referencia_pago || 'Sin Ref.'}</span></td>
+        <td class="p-3">${s.estado_pago === 'Pagado' ? (s.metodo_pago || 'Divisas') : 'Sin entrada'} <span class="text-[10px] text-slate-400 block">${s.referencia_pago || 'Sin Ref.'}</span></td>
         <td class="p-3 text-right font-bold text-slate-800">€${monto.toFixed(2)}</td>
         <td class="p-3 text-right font-semibold text-amber-600 bg-amber-50/30">€${propina.toFixed(2)}</td>
         <td class="p-3 text-right font-extrabold text-emerald-600 bg-emerald-50/30">€${comisionUnit.toFixed(2)}</td>
@@ -649,6 +649,7 @@ window.renderCierreDiario = async function() {
   const elTotalOlivetta = document.getElementById('cierreTotalOlivetta');
   const elTotalRecaudado = document.getElementById('cierreTotalRecaudado');
   const elCierreCaja = document.getElementById('cierreCajaFinal');
+  const elPendienteDia = document.getElementById('cierrePendienteCobrarDia');
 
   if (!tbody) return;
 
@@ -663,7 +664,6 @@ window.renderCierreDiario = async function() {
   const inicioDia = `${fechaIsoStr}T00:00:00`;
   const finDia = `${fechaIsoStr}T23:59:59`;
 
-  // 1. Servicios realizados en la fecha seleccionada (para nómina/comisiones)
   const { data: serviciosDelDia } = await supabase
     .from('ventas_diarias')
     .select(`
@@ -674,7 +674,6 @@ window.renderCierreDiario = async function() {
     .gte('fecha', inicioDia)
     .lte('fecha', finDia);
 
-  // 2. Cuentas de días anteriores pagadas en esta fecha
   const { data: cobrosAnterioresHoy } = await supabase
     .from('ventas_diarias')
     .select(`
@@ -695,6 +694,7 @@ window.renderCierreDiario = async function() {
     tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400">No hay movimientos registrados en esta fecha.</td></tr>`;
     if (listaComisiones) listaComisiones.innerHTML = '<li class="text-slate-400">• Sin comisiones ni propinas en esta fecha</li>';
     if (elTotalBruto) elTotalBruto.textContent = '0.00 €';
+    if (elPendienteDia) elPendienteDia.textContent = '0.00 €';
     if (elTotalOlivetta) elTotalOlivetta.textContent = '0.00 $';
     if (elTotalRecaudado) elTotalRecaudado.textContent = '0.00 €';
     if (elCierreCaja) elCierreCaja.textContent = '0.00 €';
@@ -706,7 +706,6 @@ window.renderCierreDiario = async function() {
   let totalOlivettaDiaUsd = 0;
   let totalComisionesYPropinasPagar = 0;
 
-  // Renderizar tabla: servicios del día + cobros de cuentas anteriores
   tbody.innerHTML = filasCierre.map((v, index) => {
     const propina = parseFloat(v.propina_eur) || 0;
     const servicioNombre = v.servicios ? v.servicios.nombre : '-';
@@ -716,7 +715,6 @@ window.renderCierreDiario = async function() {
     const olivettaUsd = parseFloat(v.monto_olivetta_usd) || 0;
     const esPagado = v.estado_pago === 'Pagado';
 
-    // Comparación exacta por fecha YYYY-MM-DD para evitar falsos positivos por zona horaria
     const fechaServicioDia = String(v.fecha || '').split('T')[0];
     const esDeudaAnterior = fechaServicioDia !== '' && fechaServicioDia < fechaIsoStr;
 
@@ -751,7 +749,6 @@ window.renderCierreDiario = async function() {
     `;
   }).join('');
 
-  // Calcular comisiones y propinas sobre los servicios realizados en esta fecha
   const acumuladoProf = {};
 
   ventasHoy.forEach(v => {
@@ -793,14 +790,10 @@ window.renderCierreDiario = async function() {
   const saldoNetoCaja = totalNetoMoonEur - totalComisionesYPropinasPagar;
 
   if (elTotalBruto) elTotalBruto.textContent = `${totalBrutoCobradoEur.toFixed(2)} €`;
+  if (elPendienteDia) elPendienteDia.textContent = `${totalPorCobrarDiaEur.toFixed(2)} €`;
   if (elTotalOlivetta) elTotalOlivetta.textContent = `$${totalOlivettaDiaUsd.toFixed(2)} USD`;
   if (elTotalRecaudado) elTotalRecaudado.textContent = `${totalNetoMoonEur.toFixed(2)} €`;
   if (elCierreCaja) elCierreCaja.textContent = `${saldoNetoCaja.toFixed(2)} €`;
-
-  const elPendienteDia = document.getElementById('cierrePendienteCobrarDia');
-  if (elPendienteDia) {
-    elPendienteDia.textContent = `${totalPorCobrarDiaEur.toFixed(2)} €`;
-  }
 };
 
 // 8. CIERRE SEMANAL
@@ -925,8 +918,7 @@ window.renderCierreSemanal = async function() {
     'Pago Móvil': { eur: 0, bs: 0 },
     'Punto de Venta (PDV)': { eur: 0, bs: 0 },
     'Transferencia': { eur: 0, bs: 0 },
-    'Divisas (€)': { eur: 0, bs: 0 },
-    'Divisas ($)': { eur: 0, bs: 0 },
+    'Divisas': { eur: 0, bs: 0 },
     'Zelle': { eur: 0, bs: 0 },
     'Binance': { eur: 0, bs: 0 },
     'Otros': { eur: 0, bs: 0 }
@@ -947,10 +939,8 @@ window.renderCierreSemanal = async function() {
     } else if (metodoRaw.includes('transf')) {
       distribucionPagos['Transferencia'].eur += montoEur;
       distribucionPagos['Transferencia'].bs += montoBs;
-    } else if (metodoRaw.includes('divisas (€)') || metodoRaw.includes('divisa (€)') || metodoRaw.includes('divisa eur') || metodoRaw.includes('euro')) {
-      distribucionPagos['Divisas (€)'].eur += montoEur;
-    } else if (metodoRaw.includes('divisas ($)') || metodoRaw.includes('divisa ($)') || metodoRaw.includes('divisa usd') || metodoRaw.includes('cash') || metodoRaw.includes('divisa')) {
-      distribucionPagos['Divisas ($)'].eur += montoEur;
+    } else if (metodoRaw.includes('divisa') || metodoRaw.includes('cash') || metodoRaw.includes('efectivo')) {
+      distribucionPagos['Divisas'].eur += montoEur;
     } else if (metodoRaw.includes('zelle')) {
       distribucionPagos['Zelle'].eur += montoEur;
     } else if (metodoRaw.includes('binance')) {
@@ -1566,7 +1556,7 @@ window.cargarResumenOlivetta = async function() {
     return `
       <tr class="hover:bg-slate-50 border-b">
         <td class="p-2 font-medium">${f}</td>
-        <td class="p-2">${a.metodo_pago || 'Cash'}</td>
+        <td class="p-2">${a.metodo_pago || 'Divisas'}</td>
         <td class="p-2 text-slate-500">${a.referencia || '-'}</td>
         <td class="p-2 text-right font-bold text-emerald-600">$${parseFloat(a.monto_usd || 0).toFixed(2)}</td>
       </tr>
@@ -1602,6 +1592,11 @@ window.registrarAbonoOlivetta = async function(e) {
     if (typeof renderCierreSemanal === 'function') renderCierreSemanal();
   }
 };
+
+// ==========================================
+// MÓDULO DEBE HABER (ACUMULADO MENSUAL)
+// ==========================================
+
 window.renderDebeHaberMensual = async function() {
   const tbody = document.getElementById('tablaDebeHaberBody');
   const inputMes = document.getElementById('filtroMesDebeHaber');
@@ -1619,7 +1614,7 @@ window.renderDebeHaberMensual = async function() {
   const inicioMes = new Date(year, monthIndex, 1, 0, 0, 0, 0).toISOString();
   const finMes = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999).toISOString();
 
-  tbody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-slate-400">Calculando acumulado del mes...</td></tr>`;
+  tbody.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-400">Calculando acumulado del mes...</td></tr>`;
 
   const { data, error } = await supabase
     .from('ventas_diarias')
@@ -1629,7 +1624,7 @@ window.renderDebeHaberMensual = async function() {
     .lte('fecha', finMes);
 
   if (error) {
-    tbody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-rose-500">Error al cargar datos: ${error.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-rose-500">Error al cargar datos: ${error.message}</td></tr>`;
     return;
   }
 
@@ -1642,7 +1637,6 @@ window.renderDebeHaberMensual = async function() {
     binanceEur: 0
   };
 
-  // Extrae montos parciales si metodo_pago tiene formato "Método (€12.50) + Otro (€7.50)"
   const extraerParciales = (textoMetodo) => {
     const partes = textoMetodo.split('+').map(p => p.trim()).filter(Boolean);
     const resultados = [];
