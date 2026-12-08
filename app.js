@@ -96,19 +96,17 @@ window.abrirModalVenta = async function(nombreClienteExistente = null) {
 
   const inputTasa = document.getElementById('tasaAplicadaInput');
   if (inputTasa && tasaActual > 0) {
-    inputTasa.value = tasaActual.toFixed(2); // Limitado a 2 decimales
+    inputTasa.value = tasaActual.toFixed(2);
   }
 
   const inputNombre = document.getElementById('nombreClienta');
 
-  // Si abrimos la cuenta de una clienta existente desde la tabla
   if (nombreClienteExistente) {
     if (inputNombre) {
       inputNombre.value = nombreClienteExistente;
     }
     await cargarServiciosDelDiaClienta(nombreClienteExistente);
   } else {
-    // Si es un registro desde cero
     cuentaAbiertaActualId = null;
     serviciosCuentaTemporal = [];
     if (inputNombre) {
@@ -176,7 +174,6 @@ window.agregarServicioALista = async function() {
   const servObj = serviciosData.find(s => s.id == servicioId);
   const espObj = especialistasData.find(e => e.id == especialistaId);
 
-  // Agregar al arreglo local de la cuenta
   serviciosCuentaTemporal.push({
     servicio_id: servicioId,
     servicio_nombre: servObj ? servObj.nombre : 'Servicio',
@@ -186,7 +183,6 @@ window.agregarServicioALista = async function() {
     porcentaje_comision: porcentaje
   });
 
-  // Limpiar selectores
   selectServ.value = '';
   selectEsp.value = '';
   inputMonto.value = '';
@@ -213,7 +209,7 @@ function renderTablaServiciosAgregados() {
   let totalEur = 0;
   tbody.innerHTML = serviciosCuentaTemporal.map((item, index) => {
     totalEur += item.monto_eur;
-    const badgeEstado = item.id 
+    const badgeEstado = item.id
       ? `<span class="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">Guardado</span>`
       : `<span class="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">Nuevo</span>`;
 
@@ -240,7 +236,6 @@ function renderTablaServiciosAgregados() {
 window.eliminarServicioDeLista = async function(index) {
   const item = serviciosCuentaTemporal[index];
   if (item.id) {
-    // Si ya estaba guardado en la base de datos, lo eliminamos de la tabla ventas_diarias
     const { error } = await supabase.from('ventas_diarias').delete().eq('id', item.id);
     if (error) {
       alert("Error al eliminar servicio: " + error.message);
@@ -269,13 +264,14 @@ async function registrarVenta(e) {
   const pm = parseFloat(document.getElementById('montoPagoMovil')?.value) || 0;
   const pdv = parseFloat(document.getElementById('montoPdv')?.value) || 0;
   const zelle = parseFloat(document.getElementById('montoZelle')?.value) || 0;
-  
-  // Capturar propina y consumo de Olivetta ingresados en el modal
+
   const propinaTotalInput = parseFloat(document.getElementById('montoPropina')?.value) || 0;
   const propinaPorServicio = serviciosCuentaTemporal.length > 0 ? (propinaTotalInput / serviciosCuentaTemporal.length) : 0;
 
   const olivettaTotalInput = parseFloat(document.getElementById('montoOlivettaUsd')?.value) || 0;
   const olivettaPorServicio = serviciosCuentaTemporal.length > 0 ? (olivettaTotalInput / serviciosCuentaTemporal.length) : 0;
+
+  const estadoPago = document.getElementById('estadoPago').value;
 
   const desgloseMetodos = [];
   if (cash > 0) desgloseMetodos.push(`Cash (€${cash})`);
@@ -283,11 +279,17 @@ async function registrarVenta(e) {
   if (pdv > 0) desgloseMetodos.push(`PDV (€${pdv})`);
   if (zelle > 0) desgloseMetodos.push(`Zelle (€${zelle})`);
 
-  const metodoPagoFinal = desgloseMetodos.length > 0 ? desgloseMetodos.join(' + ') : 'Efectivo';
-  const referenciaPago = document.getElementById('referenciaPago').value;
-  const estadoPago = document.getElementById('estadoPago').value;
+  // Si está Por Cobrar y no hay abonos, se marca como "Sin entrada"
+  let metodoPagoFinal = 'Sin entrada';
+  if (desgloseMetodos.length > 0) {
+    metodoPagoFinal = desgloseMetodos.join(' + ');
+  } else if (estadoPago === 'Pagado') {
+    metodoPagoFinal = 'Efectivo';
+  }
 
-  // Filtrar ítems que son nuevos (no guardados aún en BD)
+  const referenciaPago = document.getElementById('referenciaPago').value;
+  const fechaPagoValor = estadoPago === 'Pagado' ? new Date().toISOString() : null;
+
   const nuevosServicios = serviciosCuentaTemporal.filter(item => !item.id);
 
   if (nuevosServicios.length > 0) {
@@ -299,12 +301,13 @@ async function registrarVenta(e) {
       porcentaje_comision: item.porcentaje_comision,
       monto_eur: item.monto_eur,
       propina_eur: propinaPorServicio,
-      monto_olivetta_usd: olivettaPorServicio, // Guardar consumo Olivetta asignado
+      monto_olivetta_usd: olivettaPorServicio,
       tasa_aplicada: tasaAplicada,
       monto_ves: item.monto_eur * tasaAplicada,
       metodo_pago: metodoPagoFinal,
       referencia_pago: referenciaPago,
-      estado_pago: estadoPago
+      estado_pago: estadoPago,
+      fecha_pago: fechaPagoValor
     }));
 
     const { error } = await supabase.from('ventas_diarias').insert(ventasInsertar);
@@ -314,19 +317,19 @@ async function registrarVenta(e) {
     }
   }
 
-  // Si se selecciona "Pagado", actualizar todos los registros pendientes del día de esta clienta
+  // Si se selecciona "Pagado", actualizar todos los registros pendientes de esta clienta
   if (estadoPago === 'Pagado') {
-    const hoyStr = new Date().toISOString().split('T')[0];
     await supabase
       .from('ventas_diarias')
       .update({
         estado_pago: 'Pagado',
         metodo_pago: metodoPagoFinal,
         referencia_pago: referenciaPago,
-        tasa_aplicada: tasaAplicada
+        tasa_aplicada: tasaAplicada,
+        fecha_pago: new Date().toISOString()
       })
       .ilike('nombre_clienta', nombreClienta)
-      .gte('fecha', `${hoyStr}T00:00:00`);
+      .eq('estado_pago', 'Por Cobrar');
   }
 
   alert("¡Cuenta procesada y actualizada con éxito!");
@@ -361,16 +364,14 @@ async function cargarTasaBcvEnLinea() {
 
   for (const getRate of apis) {
     try {
-      const euroValor = await getRate(); // <--- Variable corregida y recuperada
+      const euroValor = await getRate();
       if (euroValor && !isNaN(euroValor) && euroValor > 0) {
         tasaActual = parseFloat(euroValor);
         window.tasaActual = tasaActual;
         if (elMonto) {
-          // Muestra la tasa con formato de 2 decimales y separadores de miles
           elMonto.textContent = `${tasaActual.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs`;
         }
-        
-        // Asignar también al input del modal si ya está abierto
+
         const inputTasa = document.getElementById('tasaAplicadaInput');
         if (inputTasa) {
           inputTasa.value = tasaActual.toFixed(2);
@@ -393,7 +394,7 @@ window.cerrarModalGasto = function() { window.closeModal('modalGasto'); };
 
 window.registrarGasto = async function(e) {
   e.preventDefault();
-  
+
   const concepto = document.getElementById('conceptoGasto').value;
   const categoria = document.getElementById('categoriaGasto').value;
   const montoEur = parseFloat(document.getElementById('montoGastoEur').value);
@@ -490,21 +491,31 @@ window.cargarVentasDia = async function() {
 
   tbody.innerHTML = '';
   ventas.forEach(v => {
-    totalEur += parseFloat(v.monto_eur || 0);
-    totalBs += parseFloat(v.monto_ves || 0);
+    // Solo sumar al monto cobrado del día si está Pagado
+    if (v.estado_pago === 'Pagado') {
+      totalEur += parseFloat(v.monto_eur || 0);
+      totalBs += parseFloat(v.monto_ves || 0);
+    }
 
+    // Las comisiones sí se calculan para la especialista
     const espNombre = v.especialistas ? v.especialistas.nombre : 'General';
-    const porcentaje = v.porcentaje_comision !== undefined && v.porcentaje_comision !== null ? parseFloat(v.porcentaje_comision) : (v.especialistas ? parseFloat(v.especialistas.porcentaje_comision) : 40);
-    
+    const porcentaje = v.porcentaje_comision !== undefined && v.porcentaje_comision !== null
+      ? parseFloat(v.porcentaje_comision)
+      : (v.especialistas ? parseFloat(v.especialistas.porcentaje_comision) : 40);
+
     if (!comisionesPorEsp[espNombre]) {
       comisionesPorEsp[espNombre] = { totalVentas: 0, comision: 0, porcentaje };
     }
     comisionesPorEsp[espNombre].totalVentas += parseFloat(v.monto_eur || 0);
     comisionesPorEsp[espNombre].comision += parseFloat(v.monto_eur || 0) * (porcentaje / 100);
 
-    const badgeEstado = v.estado_pago === 'Pagado' 
+    const badgeEstado = v.estado_pago === 'Pagado'
       ? '<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-medium">Pagado</span>'
       : '<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-medium">Por Cobrar</span>';
+
+    const metodoMostrar = v.estado_pago === 'Pagado'
+      ? (v.metodo_pago || 'Efectivo')
+      : '<span class="text-amber-600 font-semibold">Sin entrada</span>';
 
     tbody.innerHTML += `
       <tr class="hover:bg-slate-50 transition border-b border-slate-100 text-xs">
@@ -512,7 +523,7 @@ window.cargarVentasDia = async function() {
         <td class="p-3">${v.servicios ? v.servicios.nombre : 'N/A'}</td>
         <td class="p-3 font-medium text-slate-600">${espNombre}</td>
         <td class="p-3 font-bold text-slate-900">€${parseFloat(v.monto_eur || 0).toFixed(2)} <span class="text-[10px] text-slate-400 block">${parseFloat(v.monto_ves || 0).toLocaleString('es-VE', {minimumFractionDigits:2})} Bs</span></td>
-        <td class="p-3">${v.metodo_pago} <span class="text-[10px] text-slate-400 block">${v.referencia_pago || ''}</span></td>
+        <td class="p-3">${metodoMostrar} <span class="text-[10px] text-slate-400 block">${v.referencia_pago || ''}</span></td>
         <td class="p-3">${badgeEstado}</td>
         <td class="p-3 text-center">
           <button onclick="window.abrirModalVenta('${v.nombre_clienta.replace(/'/g, "\\'")}')" class="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[10px] px-2.5 py-1.5 rounded-lg transition" title="Ver cuenta completa de la clienta">
@@ -532,15 +543,15 @@ window.cargarVentasDia = async function() {
     comContainer.innerHTML = '';
     for (const [esp, info] of Object.entries(comisionesPorEsp)) {
       comContainer.innerHTML += `
-        <div 
-          onclick="window.verDetalleEspecialista('${esp}')" 
+        <div
+          onclick="window.verDetalleEspecialista('${esp}')"
           class="p-3.5 bg-slate-50 hover:bg-emerald-50/50 border border-slate-200 hover:border-emerald-300 rounded-xl cursor-pointer transition active:scale-98 shadow-2xs"
         >
           <div class="flex justify-between items-center font-bold text-slate-800 mb-1">
             <span class="flex items-center gap-1.5 capitalize">👩‍🎨 ${esp}</span>
             <span class="text-emerald-600 font-extrabold">Comisión: €${info.comision.toFixed(2)}</span>
           </div>
-          <p class="text-[11px] text-slate-500">Total servicios recaudados: €${info.totalVentas.toFixed(2)}</p>
+          <p class="text-[11px] text-slate-500">Total servicios realizados: €${info.totalVentas.toFixed(2)}</p>
         </div>
       `;
     }
@@ -594,7 +605,7 @@ window.verDetalleEspecialista = function(nombreEspecialista) {
       <tr class="hover:bg-slate-50 transition border-b border-slate-100 text-xs">
         <td class="p-3 font-semibold text-slate-800 capitalize">${s.nombre_clienta || 'S/N'}</td>
         <td class="p-3 font-medium">${s.servicios ? s.servicios.nombre : 'Servicio'} <span class="text-[10px] text-amber-600 block">(${pct}%)</span></td>
-        <td class="p-3">${s.metodo_pago || 'Cash'} <span class="text-[10px] text-slate-400 block">${s.referencia_pago || 'Sin Ref.'}</span></td>
+        <td class="p-3">${s.estado_pago === 'Pagado' ? (s.metodo_pago || 'Cash') : 'Sin entrada'} <span class="text-[10px] text-slate-400 block">${s.referencia_pago || 'Sin Ref.'}</span></td>
         <td class="p-3 text-right font-bold text-slate-800">€${monto.toFixed(2)}</td>
         <td class="p-3 text-right font-semibold text-amber-600 bg-amber-50/30">€${propina.toFixed(2)}</td>
         <td class="p-3 text-right font-extrabold text-emerald-600 bg-emerald-50/30">€${comisionUnit.toFixed(2)}</td>
@@ -635,7 +646,7 @@ window.renderCierreDiario = async function() {
   const elTotalOlivetta = document.getElementById('cierreTotalOlivetta');
   const elTotalRecaudado = document.getElementById('cierreTotalRecaudado');
   const elCierreCaja = document.getElementById('cierreCajaFinal');
-  
+
   if (!tbody) return;
 
   const fechaFiltroVal = document.getElementById('filtroFechaDiario')?.value;
@@ -649,7 +660,8 @@ window.renderCierreDiario = async function() {
   const inicioDia = `${fechaIsoStr}T00:00:00`;
   const finDia = `${fechaIsoStr}T23:59:59`;
 
-  const { data: ventasDiariasBusqueda } = await supabase
+  // 1. Servicios realizados en la fecha seleccionada (para nómina/comisiones)
+  const { data: serviciosDelDia } = await supabase
     .from('ventas_diarias')
     .select(`
       *,
@@ -659,10 +671,25 @@ window.renderCierreDiario = async function() {
     .gte('fecha', inicioDia)
     .lte('fecha', finDia);
 
-  const ventasHoy = ventasDiariasBusqueda || [];
+  // 2. Cuentas de días anteriores pagadas en esta fecha
+  const { data: cobrosAnterioresHoy } = await supabase
+    .from('ventas_diarias')
+    .select(`
+      *,
+      servicios (nombre, categoria),
+      especialistas (nombre, porcentaje_comision)
+    `)
+    .eq('estado_pago', 'Pagado')
+    .lt('fecha', inicioDia)
+    .gte('fecha_pago', inicioDia)
+    .lte('fecha_pago', finDia);
 
-  if (ventasHoy.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400">No hay ventas registradas en esta fecha.</td></tr>`;
+  const ventasHoy = serviciosDelDia || [];
+  const cobrosDeudaHoy = cobrosAnterioresHoy || [];
+  const filasCierre = [...ventasHoy, ...cobrosDeudaHoy];
+
+  if (filasCierre.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400">No hay movimientos registrados en esta fecha.</td></tr>`;
     if (listaComisiones) listaComisiones.innerHTML = '<li class="text-slate-400">• Sin comisiones ni propinas en esta fecha</li>';
     if (elTotalBruto) elTotalBruto.textContent = '0.00 €';
     if (elTotalOlivetta) elTotalOlivetta.textContent = '0.00 $';
@@ -671,45 +698,60 @@ window.renderCierreDiario = async function() {
     return;
   }
 
-  let totalBrutoDiaEur = 0;
+  let totalBrutoCobradoEur = 0;
   let totalOlivettaDiaUsd = 0;
   let totalComisionesYPropinasPagar = 0;
 
-  tbody.innerHTML = ventasHoy.map((v, index) => {
+  tbody.innerHTML = filasCierre.map((v, index) => {
     const propina = parseFloat(v.propina_eur) || 0;
     const servicioNombre = v.servicios ? v.servicios.nombre : '-';
     const espNombre = v.especialistas ? v.especialistas.nombre : 'Sin Asignar';
     const montoEur = parseFloat(v.monto_eur) || 0;
     const montoBs = parseFloat(v.monto_ves) || 0;
     const olivettaUsd = parseFloat(v.monto_olivetta_usd) || 0;
+    const esPagado = v.estado_pago === 'Pagado';
+    const esDeudaAnterior = new Date(v.fecha) < new Date(inicioDia);
 
-    totalBrutoDiaEur += montoEur;
+    // Solo suma a lo recaudado si ya fue pagado
+    if (esPagado) {
+      totalBrutoCobradoEur += montoEur;
+    }
     totalOlivettaDiaUsd += olivettaUsd;
 
+    const detalleMetodo = esPagado
+      ? `${v.metodo_pago || 'Pagado'} ${montoBs ? `(${montoBs.toLocaleString('es-VE', {minimumFractionDigits:2})} Bs)` : ''}`
+      : `<span class="text-amber-600 font-bold">Sin entrada</span>`;
+
     return `
-      <tr class="border-b hover:bg-slate-50 text-xs">
+      <tr class="border-b hover:bg-slate-50 text-xs ${esDeudaAnterior ? 'bg-emerald-50/40' : ''}">
         <td class="p-2 font-semibold text-slate-500">${index + 1}</td>
-        <td class="p-2 font-medium capitalize">${v.nombre_clienta || 'S/N'}</td>
+        <td class="p-2 font-medium capitalize">
+          ${v.nombre_clienta || 'S/N'}
+          ${esDeudaAnterior ? '<span class="block text-[9px] text-emerald-700 font-bold">✔ Cobro Cuenta Pendiente</span>' : ''}
+        </td>
         <td class="p-2">${servicioNombre}</td>
         <td class="p-2 font-semibold">${espNombre}</td>
         <td class="p-2 font-semibold">
-          ${montoEur.toFixed(2)} € 
+          ${montoEur.toFixed(2)} €
           ${propina > 0 ? `<span class="text-emerald-600 text-[10px] block">(+${propina.toFixed(2)}€ propina)</span>` : ''}
           ${olivettaUsd > 0 ? `<span class="text-amber-600 text-[10px] block">(🍹 $${olivettaUsd.toFixed(2)} Olivetta)</span>` : ''}
         </td>
-        <td class="p-2 text-xs">${v.metodo_pago || '-'} ${montoBs ? `(${montoBs.toLocaleString('es-VE', {minimumFractionDigits:2})} Bs)` : ''}</td>
+        <td class="p-2 text-xs">${detalleMetodo}</td>
         <td class="p-2 text-xs text-slate-500">${v.referencia_pago || '-'}</td>
       </tr>
     `;
   }).join('');
 
+  // Calcular comisiones y propinas sobre los servicios realizados en esta fecha
   const acumuladoProf = {};
 
   ventasHoy.forEach(v => {
     const monto = parseFloat(v.monto_eur) || 0;
     const propina = parseFloat(v.propina_eur) || 0;
     const prof = v.especialistas ? v.especialistas.nombre : 'Sin Asignar';
-    const pct = v.porcentaje_comision !== undefined && v.porcentaje_comision !== null ? parseFloat(v.porcentaje_comision) : (v.especialistas ? parseFloat(v.especialistas.porcentaje_comision) : 40);
+    const pct = v.porcentaje_comision !== undefined && v.porcentaje_comision !== null
+      ? parseFloat(v.porcentaje_comision)
+      : (v.especialistas ? parseFloat(v.especialistas.porcentaje_comision) : 40);
 
     if (!acumuladoProf[prof]) {
       acumuladoProf[prof] = { totalServicios: 0, propinas: 0, comisionTotal: 0 };
@@ -728,8 +770,8 @@ window.renderCierreDiario = async function() {
       totalComisionesYPropinasPagar += totalAPagar;
 
       htmlComisiones += `
-        <li class="mb-1">• <strong>${p}:</strong> 
-          Comisión = ${item.comisionTotal.toFixed(2)} € 
+        <li class="mb-1">• <strong>${p}:</strong>
+          Comisión = ${item.comisionTotal.toFixed(2)} €
           ${item.propinas > 0 ? `<span class="text-amber-600 font-semibold">+ ${item.propinas.toFixed(2)} € propina</span>` : ''}
           ➡ <span class="font-extrabold text-emerald-600">Total: ${totalAPagar.toFixed(2)} €</span>
         </li>`;
@@ -738,10 +780,10 @@ window.renderCierreDiario = async function() {
     listaComisiones.innerHTML = htmlComisiones;
   }
 
-  const totalNetoMoonEur = totalBrutoDiaEur - totalOlivettaDiaUsd;
+  const totalNetoMoonEur = totalBrutoCobradoEur - totalOlivettaDiaUsd;
   const saldoNetoCaja = totalNetoMoonEur - totalComisionesYPropinasPagar;
 
-  if (elTotalBruto) elTotalBruto.textContent = `${totalBrutoDiaEur.toFixed(2)} €`;
+  if (elTotalBruto) elTotalBruto.textContent = `${totalBrutoCobradoEur.toFixed(2)} €`;
   if (elTotalOlivetta) elTotalOlivetta.textContent = `$${totalOlivettaDiaUsd.toFixed(2)} USD`;
   if (elTotalRecaudado) elTotalRecaudado.textContent = `${totalNetoMoonEur.toFixed(2)} €`;
   if (elCierreCaja) elCierreCaja.textContent = `${saldoNetoCaja.toFixed(2)} €`;
@@ -763,7 +805,7 @@ window.renderCierreSemanal = async function() {
 
   const day = fechaBase.getDay();
   const offsetSabado = (day === 6) ? 0 : (day + 1);
-  
+
   const sabadoInicio = new Date(fechaBase);
   sabadoInicio.setDate(sabadoInicio.getDate() - offsetSabado);
   sabadoInicio.setHours(0,0,0,0);
@@ -803,7 +845,7 @@ window.renderCierreSemanal = async function() {
 
   especialistas.forEach(esp => {
     const ventasEsp = ventas.filter(v => (v.especialistas ? v.especialistas.nombre : '') === esp.nombre);
-    
+
     let totalComisionEur = 0;
     let totalPropinasEur = 0;
 
@@ -838,21 +880,20 @@ window.renderCierreSemanal = async function() {
   let cuentasPendientes = 0;
 
   ventas.forEach(v => {
-    // Normalizar la categoría para evitar duplicados por mayúsculas/minúsculas (ej: "Uñas" y "uñas")
     let catRaw = (v.servicios && v.servicios.categoria) ? v.servicios.categoria.trim() : 'General';
     const cat = catRaw.charAt(0).toUpperCase() + catRaw.slice(1).toLowerCase();
-    
+
     const monto = parseFloat(v.monto_eur) || 0;
-    
+
     if (!ingresosPorCategoria[cat]) {
       ingresosPorCategoria[cat] = { monto: 0, cantidad: 0 };
     }
     ingresosPorCategoria[cat].monto += monto;
     ingresosPorCategoria[cat].cantidad += 1;
 
-    totalVentasSemanaEur += monto;
-
-    if (v.estado_pago === 'Por Cobrar') {
+    if (v.estado_pago === 'Pagado') {
+      totalVentasSemanaEur += monto;
+    } else {
       cuentasPendientes += monto;
     }
   });
@@ -875,6 +916,7 @@ window.renderCierreSemanal = async function() {
   };
 
   ventas.forEach(v => {
+    if (v.estado_pago !== 'Pagado') return;
     const metodoRaw = (v.metodo_pago || '').toLowerCase();
     const montoEur = parseFloat(v.monto_eur) || 0;
     const montoBs = parseFloat(v.monto_ves) || 0;
@@ -903,7 +945,7 @@ window.renderCierreSemanal = async function() {
     Object.entries(distribucionPagos).forEach(([metodo, totales]) => {
       if (totales.eur > 0 || totales.bs > 0) {
         const tieneBs = totales.bs > 0;
-        
+
         htmlMetodos += `
           <div class="flex justify-between items-center text-xs py-1.5 border-b border-slate-100 last:border-b-0">
             <span class="font-bold text-slate-700">💳 ${metodo}:</span>
@@ -943,7 +985,7 @@ window.renderCierreMensual = async function() {
   const elMesLabel = document.getElementById('mesSeleccionadoLabel');
 
   const mesFiltroVal = document.getElementById('filtroMesMensual')?.value;
-  
+
   let anoSeleccionado, mesIndex;
 
   if (mesFiltroVal) {
@@ -989,7 +1031,9 @@ window.renderCierreMensual = async function() {
     const olivetta = parseFloat(v.monto_olivetta_usd) || 0;
     const pct = v.porcentaje_comision !== undefined && v.porcentaje_comision !== null ? parseFloat(v.porcentaje_comision) : (v.especialistas ? parseFloat(v.especialistas.porcentaje_comision) : 40);
 
-    ingresosBrutosEur += monto;
+    if (v.estado_pago === 'Pagado') {
+      ingresosBrutosEur += monto;
+    }
     totalOlivettaUsd += olivetta;
     nominaComisionesTotales += ((monto * pct) / 100) + propina;
   });
@@ -1010,7 +1054,7 @@ window.renderCierreMensual = async function() {
     const d = new Date(anoSeleccionado, mesIndex - i, 1);
     const y = d.getFullYear();
     const m = d.getMonth();
-    
+
     ultimos3Meses.push({
       etiqueta: d.toLocaleDateString('es-ES', { month: 'short' }).toUpperCase(),
       inicio: new Date(y, m, 1).toISOString(),
@@ -1021,7 +1065,7 @@ window.renderCierreMensual = async function() {
   const datosPromesas = ultimos3Meses.map(async (mInfo) => {
     const { data: vts } = await supabase
       .from('ventas_diarias')
-      .select(`monto_eur, propina_eur, monto_olivetta_usd, porcentaje_comision, especialistas(porcentaje_comision)`)
+      .select(`monto_eur, propina_eur, monto_olivetta_usd, porcentaje_comision, estado_pago, especialistas(porcentaje_comision)`)
       .gte('fecha', mInfo.inicio)
       .lte('fecha', mInfo.fin);
 
@@ -1041,7 +1085,9 @@ window.renderCierreMensual = async function() {
       const oliv = parseFloat(v.monto_olivetta_usd) || 0;
       const pct = v.porcentaje_comision !== undefined && v.porcentaje_comision !== null ? parseFloat(v.porcentaje_comision) : (v.especialistas ? parseFloat(v.especialistas.porcentaje_comision) : 40);
 
-      bruto += monto;
+      if (v.estado_pago === 'Pagado') {
+        bruto += monto;
+      }
       olivetta += oliv;
       nominaComisiones += ((monto * pct) / 100) + propina;
     });
@@ -1508,7 +1554,7 @@ window.cargarResumenOlivetta = async function() {
 window.registrarAbonoOlivetta = async function(e) {
   e.preventDefault();
   const montoUsd = parseFloat(document.getElementById('montoAbonoOlivetta').value) || 0;
-  const metodoPago = document.getElementById('montoAbonoOlivetta').value;
+  const metodoPago = document.getElementById('metodoAbonoOlivetta').value;
   const referencia = document.getElementById('referenciaAbonoOlivetta').value;
 
   if (montoUsd <= 0) {
