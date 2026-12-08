@@ -83,12 +83,11 @@
         ⏳ Cuentas por Cobrar
       </button>
       <button
-        type="button"
-        onclick="window.openModal('modalDebeHaber')"
-        class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs px-3.5 py-2 rounded-xl border border-amber-300 transition flex items-center gap-1.5"
-      >
-        ⚖️ Debe haber
-      </button>
+  type="button"
+  onclick="window.openModal('modalDebeHaber')"
+  class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs px-3.5 py-2 rounded-xl border border-amber-300 transition flex items-center gap-1.5">
+  ⚖️ Debe haber
+</button>
     </div>
 
     <!-- SECCIÓN PRINCIPAL DE MÉTRICAS Y TABLA -->
@@ -590,12 +589,12 @@
         <button onclick="window.closeModal('modalMensual')" class="text-slate-400 hover:text-slate-600 text-2xl font-bold ml-2">&times;</button>
       </div>
     </div>
-    <div id="modalDebeHaber" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+   <div id="modalDebeHaber" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[88vh] overflow-y-auto p-5 border border-slate-200">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
       <div>
-        <h3 class="text-base font-extrabold text-slate-800">⚖️ Debe haber · Totales por Método de Pago</h3>
-        <p class="text-xs text-slate-500">Resumen mensual de ingresos cobrados</p>
+        <h3 class="text-base font-extrabold text-slate-800">⚖️ Debe haber · Acumulado Mensual</h3>
+        <p class="text-xs text-slate-500">Total cobrado desde el inicio del mes (Banco en Bs vs. Divisas)</p>
       </div>
       <div class="flex items-center gap-2">
         <label for="filtroMesDebeHaber" class="text-xs font-semibold text-slate-600">Mes:</label>
@@ -620,14 +619,15 @@
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-slate-100 text-slate-700 text-[11px] uppercase tracking-wider border-b border-slate-200">
+            <th class="p-3">Canal</th>
             <th class="p-3">Método de Pago</th>
-            <th class="p-3 text-right">Total en Bolívares (Bs)</th>
-            <th class="p-3 text-right">Referencia (€ / Divisa)</th>
+            <th class="p-3 text-right">Total Banco (Bs)</th>
+            <th class="p-3 text-right">Total Divisas (€)</th>
           </tr>
         </thead>
         <tbody id="tablaDebeHaberBody" class="divide-y divide-slate-100 text-xs">
           <tr>
-            <td colspan="3" class="p-4 text-center text-slate-400">Selecciona un mes para calcular los totales.</td>
+            <td colspan="4" class="p-4 text-center text-slate-400">Selecciona un mes para calcular los totales.</td>
           </tr>
         </tbody>
       </table>
