@@ -251,6 +251,10 @@
           <label class="block text-[10px] font-bold text-slate-600">Zelle (€)</label>
           <input type="number" step="0.01" id="montoZelle" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs outline-none">
         </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Binance (€)</label>
+          <input type="number" step="0.01" id="montoBinance" placeholder="0.00" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-slate-900 transition"/>
+        </div>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
@@ -313,7 +317,7 @@
           <div>
             <label class="block font-bold text-slate-600 uppercase mb-1">Método de Pago</label>
             <select id="metodoPagoGasto" required class="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-slate-900 bg-white text-slate-700">
-              <option value="Cash">Cash (Efectivo €/$)</option>
+              <option value="Cash">Cash (Divisas €/$)</option>
               <option value="Pago Móvil">Pago Móvil (Bs)</option>
               <option value="Punto de Venta (PDV)">Punto de Venta (PDV)</option>
               <option value="Zelle">Zelle</option>
@@ -710,9 +714,9 @@
           <label class="block text-slate-600 font-semibold mb-1">Método con el que canceló:</label>
           <select id="liquidarMetodoPago" required class="w-full border border-slate-200 rounded-lg p-2 outline-none focus:border-slate-900">
             <option value="Pago Móvil">Pago Móvil</option>
-            <option value="Efectivo Eur">Efectivo (€)</option>
-            <option value="Efectivo Usd">Efectivo ($)</option>
-            <option value="Efectivo Bs">Efectivo (Bs)</option>
+            <option value="Divisas Eur">Divisas (€)</option>
+            <option value="Divisas Usd">Divisas ($)</option>
+            <option value="Divisas Bs">Divisas (Bs)</option>
             <option value="Punto de Venta">Punto de Venta</option>
             <option value="Zelle">Zelle</option>
             <option value="Binance">Binance</option>
@@ -770,7 +774,7 @@
           <div>
             <label class="block text-slate-600 font-medium mb-1">Método de Pago</label>
             <select id="metodoAbonoOlivetta" class="w-full border rounded-lg p-2 outline-none bg-white">
-              <option value="Efectivo USD">Efectivo ($USD)</option>
+              <option value="Divisas USD">Divisas ($USD)</option>
               <option value="Zelle">Zelle</option>
               <option value="Pago Móvil / Equivalente">Pago Móvil (Bs)</option>
             </select>

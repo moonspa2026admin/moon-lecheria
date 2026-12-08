@@ -264,6 +264,7 @@ async function registrarVenta(e) {
   const pm = parseFloat(document.getElementById('montoPagoMovil')?.value) || 0;
   const pdv = parseFloat(document.getElementById('montoPdv')?.value) || 0;
   const zelle = parseFloat(document.getElementById('montoZelle')?.value) || 0;
+  const binance = parseFloat(document.getElementById('montoBinance')?.value) || 0;
 
   const propinaTotalInput = parseFloat(document.getElementById('montoPropina')?.value) || 0;
   const propinaPorServicio = serviciosCuentaTemporal.length > 0 ? (propinaTotalInput / serviciosCuentaTemporal.length) : 0;
@@ -278,13 +279,14 @@ async function registrarVenta(e) {
   if (pm > 0) desgloseMetodos.push(`Pago Móvil (€${pm})`);
   if (pdv > 0) desgloseMetodos.push(`PDV (€${pdv})`);
   if (zelle > 0) desgloseMetodos.push(`Zelle (€${zelle})`);
+  if (binance > 0) desgloseMetodos.push(`Binance (€${binance})`);
 
   // Si está Por Cobrar y no hay abonos, se marca como "Sin entrada"
   let metodoPagoFinal = 'Sin entrada';
   if (desgloseMetodos.length > 0) {
     metodoPagoFinal = desgloseMetodos.join(' + ');
   } else if (estadoPago === 'Pagado') {
-    metodoPagoFinal = 'Efectivo';
+    metodoPagoFinal = 'Divisas';
   }
 
   const referenciaPago = document.getElementById('referenciaPago').value;
@@ -514,7 +516,7 @@ window.cargarVentasDia = async function() {
       : '<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-medium">Por Cobrar</span>';
 
     const metodoMostrar = v.estado_pago === 'Pagado'
-      ? (v.metodo_pago || 'Efectivo')
+      ? (v.metodo_pago || 'Divisas')
       : '<span class="text-amber-600 font-semibold">Sin entrada</span>';
 
     tbody.innerHTML += `
@@ -921,8 +923,10 @@ window.renderCierreSemanal = async function() {
   const distribucionPagos = {
     'Pago Móvil': { eur: 0, bs: 0 },
     'Punto de Venta (PDV)': { eur: 0, bs: 0 },
-    'Efectivo / Cash': { eur: 0, bs: 0 },
+    'Transferencia': { eur: 0, bs: 0 },
+    'Divisa': { eur: 0, bs: 0 },
     'Zelle': { eur: 0, bs: 0 },
+    'Binance': { eur: 0, bs: 0 },
     'Otros': { eur: 0, bs: 0 }
   };
 
@@ -938,12 +942,15 @@ window.renderCierreSemanal = async function() {
     } else if (metodoRaw.includes('punto') || metodoRaw.includes('pdv')) {
       distribucionPagos['Punto de Venta (PDV)'].eur += montoEur;
       distribucionPagos['Punto de Venta (PDV)'].bs += montoBs;
-    } else if (metodoRaw.includes('cash') || metodoRaw.includes('efectivo')) {
-      distribucionPagos['Efectivo / Cash'].eur += montoEur;
-      distribucionPagos['Efectivo / Cash'].bs += montoBs;
+    } else if (metodoRaw.includes('transf')) {
+      distribucionPagos['Transferencia'].eur += montoEur;
+      distribucionPagos['Transferencia'].bs += montoBs;
+    } else if (metodoRaw.includes('divisa') || metodoRaw.includes('cash') || metodoRaw.includes('Divisas')) {
+      distribucionPagos['Divisa'].eur += montoEur;
     } else if (metodoRaw.includes('zelle')) {
       distribucionPagos['Zelle'].eur += montoEur;
-      distribucionPagos['Zelle'].bs += montoBs;
+    } else if (metodoRaw.includes('binance')) {
+      distribucionPagos['Binance'].eur += montoEur;
     } else {
       distribucionPagos['Otros'].eur += montoEur;
       distribucionPagos['Otros'].bs += montoBs;
