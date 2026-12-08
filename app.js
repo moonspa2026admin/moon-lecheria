@@ -1615,14 +1615,15 @@ window.renderDebeHaberMensual = async function() {
   const year = parseInt(yearStr, 10);
   const monthIndex = parseInt(monthStr, 10) - 1;
 
+  // Acumulado desde el día 1 del mes seleccionado a las 00:00:00 hasta el último día a las 23:59:59
   const inicioMes = new Date(year, monthIndex, 1, 0, 0, 0, 0).toISOString();
   const finMes = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999).toISOString();
 
-  tbody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-slate-400">Calculando totales del mes...</td></tr>`;
+  tbody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-slate-400">Calculando acumulado del mes...</td></tr>`;
 
   const { data, error } = await supabase
     .from('ventas_diarias')
-    .select('metodo_pago, monto_eur, monto_ves, estado_pago, fecha, fecha_pago')
+    .select('metodo_pago, monto_eur, monto_ves, tasa_aplicada, estado_pago, fecha')
     .eq('estado_pago', 'Pagado')
     .gte('fecha', inicioMes)
     .lte('fecha', finMes);
@@ -1632,52 +1633,104 @@ window.renderDebeHaberMensual = async function() {
     return;
   }
 
-  const totales = {
+  const acum = {
     transferenciaBs: 0,
     pdvBs: 0,
     pagoMovilBs: 0,
-    zelleEur: 0,
     divisasEur: 0,
+    zelleEur: 0,
     binanceEur: 0
+  };
+
+  // Extrae montos parciales si metodo_pago tiene formato "Método (€12.50) + Otro (€7.50)"
+  const extraerParciales = (textoMetodo) => {
+    const partes = textoMetodo.split('+').map(p => p.trim()).filter(Boolean);
+    const resultados = [];
+    for (const parte of partes) {
+      const match = parte.match(/([a-zA-ZáéíóúñÁÉÍÓÚÑ\s()€$]+?)\s*\(\s*[€$]?\s*([\d.,]+)\s*\)/);
+      if (match) {
+        const nombreParte = match[1].trim().toLowerCase();
+        const valorParte = parseFloat(match[2].replace(',', '.'));
+        if (!isNaN(valorParte)) {
+          resultados.push({ nombre: nombreParte, montoEur: valorParte });
+        }
+      }
+    }
+    return resultados;
+  };
+
+  const asignarMonto = (nombreLower, montoEur, montoBsFila, tasaFila) => {
+    const bsEquivalente = montoBsFila > 0 ? montoBsFila : (montoEur * tasaFila);
+
+    if (nombreLower.includes('transf')) {
+      acum.transferenciaBs += bsEquivalente;
+    } else if (nombreLower.includes('punto') || nombreLower.includes('pdv')) {
+      acum.pdvBs += bsEquivalente;
+    } else if (nombreLower.includes('pago móvil') || nombreLower.includes('pago movil') || nombreLower.includes('pm')) {
+      acum.pagoMovilBs += bsEquivalente;
+    } else if (nombreLower.includes('zelle')) {
+      acum.zelleEur += montoEur;
+    } else if (nombreLower.includes('binance')) {
+      acum.binanceEur += montoEur;
+    } else if (nombreLower.includes('divisa') || nombreLower.includes('cash') || nombreLower.includes('efectivo')) {
+      acum.divisasEur += montoEur;
+    }
   };
 
   (data || []).forEach(v => {
     const metodoRaw = (v.metodo_pago || '').toLowerCase();
     const montoEur = parseFloat(v.monto_eur) || 0;
     const montoBs = parseFloat(v.monto_ves) || 0;
+    const tasa = parseFloat(v.tasa_aplicada) || parseFloat(window.tasaActual) || 0;
 
-    if (metodoRaw.includes('transf')) {
-      totales.transferenciaBs += montoBs;
-    } else if (metodoRaw.includes('punto') || metodoRaw.includes('pdv')) {
-      totales.pdvBs += montoBs;
-    } else if (metodoRaw.includes('pago móvil') || metodoRaw.includes('pago movil') || metodoRaw.includes('pm')) {
-      totales.pagoMovilBs += montoBs;
-    } else if (metodoRaw.includes('zelle')) {
-      totales.zelleEur += montoEur;
-    } else if (metodoRaw.includes('binance')) {
-      totales.binanceEur += montoEur;
-    } else if (metodoRaw.includes('divisa') || metodoRaw.includes('cash') || metodoRaw.includes('efectivo')) {
-      totales.divisasEur += montoEur;
+    const parciales = extraerParciales(metodoRaw);
+    if (parciales.length > 0) {
+      const sumaParcialEur = parciales.reduce((acc, item) => acc + item.montoEur, 0);
+      parciales.forEach(item => {
+        const proporcion = sumaParcialEur > 0 ? (item.montoEur / sumaParcialEur) : 0;
+        const bsProporcional = montoBs * proporcion;
+        asignarMonto(item.nombre, item.montoEur, bsProporcional, tasa);
+      });
+    } else {
+      asignarMonto(metodoRaw, montoEur, montoBs, tasa);
     }
   });
 
-  const formatBs = (val) => `${val.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs`;
-  const formatEur = (val) => `€${val.toFixed(2)}`;
+  const totalBancoBs = acum.transferenciaBs + acum.pdvBs + acum.pagoMovilBs;
+  const totalDivisasEur = acum.divisasEur + acum.zelleEur + acum.binanceEur;
+
+  const fmtBs = (n) => `${n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs`;
+  const fmtEur = (n) => `€${n.toFixed(2)}`;
 
   const filas = [
-    { nombre: 'Transferencia', bs: formatBs(totales.transferenciaBs), ref: '—', esBs: true },
-    { nombre: 'Punto de Venta', bs: formatBs(totales.pdvBs), ref: '—', esBs: true },
-    { nombre: 'Pago Móvil', bs: formatBs(totales.pagoMovilBs), ref: '—', esBs: true },
-    { nombre: 'Zelle', ref: formatEur(totales.zelleEur), bs: '—', esBs: false },
-    { nombre: 'Divisas', ref: formatEur(totales.divisasEur), bs: '—', esBs: false },
-    { nombre: 'Binance', ref: formatEur(totales.binanceEur), bs: '—', esBs: false }
+    { canal: 'Banco', metodo: 'Transferencia', bs: fmtBs(acum.transferenciaBs), eur: '—', esBanco: true },
+    { canal: 'Banco', metodo: 'Punto de Venta', bs: fmtBs(acum.pdvBs), eur: '—', esBanco: true },
+    { canal: 'Banco', metodo: 'Pago Móvil', bs: fmtBs(acum.pagoMovilBs), eur: '—', esBanco: true },
+    { canal: 'Divisas', metodo: 'Divisas', bs: '—', eur: fmtEur(acum.divisasEur), esBanco: false },
+    { canal: 'Divisas', metodo: 'Zelle', bs: '—', eur: fmtEur(acum.zelleEur), esBanco: false },
+    { canal: 'Divisas', metodo: 'Binance', bs: '—', eur: fmtEur(acum.binanceEur), esBanco: false }
   ];
 
-  tbody.innerHTML = filas.map(f => `
+  const filasHtml = filas.map(f => `
     <tr class="hover:bg-slate-50 transition">
-      <td class="p-3 font-bold text-slate-800">${f.nombre}</td>
-      <td class="p-3 text-right font-extrabold ${f.esBs ? 'text-blue-700' : 'text-slate-400'}">${f.bs}</td>
-      <td class="p-3 text-right font-extrabold ${!f.esBs ? 'text-emerald-700' : 'text-slate-400'}">${f.ref}</td>
+      <td class="p-3">
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${f.esBanco ? 'bg-blue-50 text-blue-700' : 'bg-emerald-50 text-emerald-700'}">
+          ${f.canal}
+        </span>
+      </td>
+      <td class="p-3 font-bold text-slate-800">${f.metodo}</td>
+      <td class="p-3 text-right font-extrabold ${f.esBanco ? 'text-blue-700' : 'text-slate-400'}">${f.bs}</td>
+      <td class="p-3 text-right font-extrabold ${!f.esBanco ? 'text-emerald-700' : 'text-slate-400'}">${f.eur}</td>
     </tr>
   `).join('');
+
+  const filaTotalesHtml = `
+    <tr class="bg-slate-100 border-t-2 border-slate-300 font-black text-slate-900">
+      <td class="p-3" colspan="2">TOTAL ACUMULADO DEL MES (Banco vs. Divisas)</td>
+      <td class="p-3 text-right text-blue-800">${fmtBs(totalBancoBs)}</td>
+      <td class="p-3 text-right text-emerald-800">${fmtEur(totalDivisasEur)}</td>
+    </tr>
+  `;
+
+  tbody.innerHTML = filasHtml + filaTotalesHtml;
 };
